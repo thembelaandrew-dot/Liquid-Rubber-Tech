@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   FolderKanban, 
@@ -33,15 +33,12 @@ import {
   Lock,
   Save,
   ArrowLeft,
-  KeyRound,
   Send,
   Sparkles,
-  PlayCircle,
-  HelpCircle,
-  Info,
-  Compass
+  PlayCircle
 } from 'lucide-react';
 import SEO from '../components/SEO';
+import OnboardingTour, { TOUR_STEPS, AdminTab } from '../components/OnboardingTour';
 import { galleryData, GalleryProject } from '../data';
 import { 
   ALLOWED_CATEGORIES, 
@@ -140,110 +137,34 @@ const CATEGORY_COLORS: Record<AllowedCategory, { hex: string; bg: string; text: 
   'Paving': { hex: '#94A3B8', bg: 'bg-slate-500/10', text: 'text-slate-300', border: 'border-slate-500/30' },
 };
 
-// 8-Step Interactive SaaS Onboarding Tour Step Definitions
-export interface TourStep {
-  id: number;
-  title: string;
-  badge: string;
-  targetId?: string;
-  requiredTab: 'overview' | 'projects' | 'add' | 'categories' | 'settings';
-  description: string;
-  tip?: string;
-  placement?: 'bottom' | 'top' | 'center';
-}
-
-export const ONBOARDING_TOUR_STEPS: TourStep[] = [
-  {
-    id: 1,
-    title: 'Welcome to Your Gallery Dashboard',
-    badge: 'Step 1 of 8 • Introduction',
-    requiredTab: 'overview',
-    targetId: 'tour-overview-header',
-    placement: 'center',
-    description: 'Welcome to Your Gallery Dashboard. This dashboard allows you to manage project photographs and update the public website portfolio without needing technical assistance for every upload.',
-    tip: 'Everything published here reflects live on your website at liquidrubbertech.co.za.',
-  },
-  {
-    id: 2,
-    title: 'Add New Project',
-    badge: 'Step 2 of 8 • Getting Started',
-    requiredTab: 'overview',
-    targetId: 'tour-new-project-btn',
-    placement: 'bottom',
-    description: 'Highlight the Add New Project control. Click "New Project" in the top bar or navigation to begin adding a new project showcase to your portfolio.',
-    tip: 'Both single showcase photographs and multi-stage transformation sequences are fully supported.',
-  },
-  {
-    id: 3,
-    title: 'Choose an Approved Service Category',
-    badge: 'Step 3 of 8 • Classification',
-    requiredTab: 'add',
-    targetId: 'tour-category-select',
-    placement: 'bottom',
-    description: 'Assign each project to one of Liquid Rubber Tech\'s 7 official categories: 1. Roof Restoration, 2. Waterproofing & Restoration, 3. Painting & Restoration, 4. Epoxy & Flooring, 5. Property Finishing & Renovation, 6. Plumbing & Bathroom Restoration, or 7. Paving.',
-    tip: 'Project title is optional: if left empty, the project automatically displays as the selected category name!',
-  },
-  {
-    id: 4,
-    title: 'Upload Photographs',
-    badge: 'Step 4 of 8 • Visual Proof',
-    requiredTab: 'add',
-    targetId: 'tour-photo-upload',
-    placement: 'top',
-    description: 'Upload high-resolution photographs to document your work. For transformation sequences, organize photos into Before, During (optional), and After stages to visually demonstrate your workmanship.',
-    tip: 'Supported formats: JPG, PNG, and WebP (up to 10MB per photograph).',
-  },
-  {
-    id: 5,
-    title: 'Save as Draft',
-    badge: 'Step 5 of 8 • Private Drafts',
-    requiredTab: 'add',
-    targetId: 'tour-btn-draft',
-    placement: 'top',
-    description: 'Still on-site or waiting for final review? Click "Save as Draft" to store your work safely in your private dashboard without immediately publishing to the public gallery.',
-    tip: 'Drafts remain private to administrators and can be published whenever you are ready.',
-  },
-  {
-    id: 6,
-    title: 'Publish to Live',
-    badge: 'Step 6 of 8 • Live Publishing',
-    requiredTab: 'add',
-    targetId: 'tour-btn-publish',
-    placement: 'top',
-    description: 'When your project is ready, click "Publish to Live Gallery". The project and photographs will instantly appear on the public website at liquidrubbertech.co.za/gallery for potential clients to see.',
-    tip: 'Published projects immediately benefit from automatic optimization and SEO formatting.',
-  },
-  {
-    id: 7,
-    title: 'Manage Existing Projects',
-    badge: 'Step 7 of 8 • Full Control',
-    requiredTab: 'projects',
-    targetId: 'tour-projects-management',
-    placement: 'bottom',
-    description: 'In the Gallery Projects tab, you can search, filter, edit project titles, toggle publication status, or delete existing projects. Please note that deleting a project may be permanent.',
-    tip: 'Filter by any of the 7 categories or search by keyword to quickly find specific past jobs.',
-  },
-  {
-    id: 8,
-    title: 'Ready to Manage Gallery',
-    badge: 'Step 8 of 8 • Ready to Go',
-    requiredTab: 'overview',
-    placement: 'center',
-    description: 'You are all set! You are now ready to manage Liquid Rubber Tech\'s project gallery. If you ever need a refresher, select "Replay Guided Tour" at any time from the Settings section.',
-    tip: 'Need help? Switch to the Settings tab to inspect database connections, view administrator accounts, or replay this guide.',
-  },
-];
+const VALID_ADMIN_TABS: AdminTab[] = ['overview', 'projects', 'add', 'categories', 'settings'];
 
 export default function AdminGallery() {
-  // Navigation active tab
-  const [currentTab, setCurrentTab] = useState<'overview' | 'projects' | 'add' | 'categories' | 'settings'>('overview');
+  // Navigation active tab synced to URL (?tab=...) so browser/Android Back navigates naturally across tabs
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab') as AdminTab | null;
+  const currentTab: AdminTab = rawTab && VALID_ADMIN_TABS.includes(rawTab) ? rawTab : 'overview';
+
+  const setCurrentTab = useCallback(
+    (tab: AdminTab, options?: { replace?: boolean }) => {
+      if (tab === currentTab) return;
+      const next = new URLSearchParams(searchParams);
+      if (tab === 'overview') {
+        next.delete('tab');
+      } else {
+        next.set('tab', tab);
+      }
+      setSearchParams(next, { replace: options?.replace ?? false });
+    },
+    [currentTab, searchParams, setSearchParams]
+  );
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Onboarding Tour State
   const [isTourActive, setIsTourActive] = useState(false);
   const [tourStepIndex, setTourStepIndex] = useState(0);
   const [showTourWelcomeModal, setShowTourWelcomeModal] = useState(false);
-  const [spotlightRect, setSpotlightRect] = useState<DOMRect | null>(null);
 
   // Connection settings state
   const [supabaseUrl, setSupabaseUrl] = useState(getSupabaseConfig().url);
@@ -444,149 +365,18 @@ export default function AdminGallery() {
     return userId ? `lrt_tour_completed_${userId}` : 'lrt_tour_completed_preview';
   };
 
-  // Check if tour has been completed by the current administrator
+  // Show welcome prompt once per authenticated administrator until completed or dismissed
   useEffect(() => {
-    if (authChecking) return;
-    const storageKey = getTourStorageKey(adminUser?.id);
+    if (authChecking || !adminUser) return;
+    const storageKey = getTourStorageKey(adminUser.id);
     const completed = localStorage.getItem(storageKey);
     if (!completed && !isTourActive) {
       const timer = setTimeout(() => {
         setShowTourWelcomeModal(true);
-      }, 700);
+      }, 650);
       return () => clearTimeout(timer);
     }
-  }, [authChecking, adminUser?.id]);
-
-  const handleStartTour = (fromSettings = false) => {
-    setShowTourWelcomeModal(false);
-    setTourStepIndex(0);
-    if (currentTab !== 'overview') {
-      setCurrentTab('overview');
-    }
-    setIsTourActive(true);
-    if (fromSettings) {
-      showToast('Restarting Guided Onboarding Tour...', 'info');
-    }
-  };
-
-  const handleCompleteTour = () => {
-    const storageKey = getTourStorageKey(adminUser?.id);
-    localStorage.setItem(storageKey, 'true');
-    setIsTourActive(false);
-    setSpotlightRect(null);
-    showToast('Guided tour completed! You can replay it anytime from Settings.', 'success');
-  };
-
-  const handleSkipTour = () => {
-    const storageKey = getTourStorageKey(adminUser?.id);
-    localStorage.setItem(storageKey, 'true');
-    setIsTourActive(false);
-    setShowTourWelcomeModal(false);
-    setSpotlightRect(null);
-  };
-
-  const handleNextTourStep = () => {
-    if (tourStepIndex < ONBOARDING_TOUR_STEPS.length - 1) {
-      const nextIdx = tourStepIndex + 1;
-      setTourStepIndex(nextIdx);
-      const nextStep = ONBOARDING_TOUR_STEPS[nextIdx];
-      if (currentTab !== nextStep.requiredTab) {
-        setCurrentTab(nextStep.requiredTab);
-      }
-    } else {
-      handleCompleteTour();
-    }
-  };
-
-  const handlePrevTourStep = () => {
-    if (tourStepIndex > 0) {
-      const prevIdx = tourStepIndex - 1;
-      setTourStepIndex(prevIdx);
-      const prevStep = ONBOARDING_TOUR_STEPS[prevIdx];
-      if (currentTab !== prevStep.requiredTab) {
-        setCurrentTab(prevStep.requiredTab);
-      }
-    }
-  };
-
-  // Update spotlight rect when step changes or window resizes
-  useEffect(() => {
-    if (!isTourActive) return;
-
-    const currentStep = ONBOARDING_TOUR_STEPS[tourStepIndex];
-    if (!currentStep.targetId) {
-      setSpotlightRect(null);
-      return;
-    }
-
-    const updateRect = () => {
-      const el = document.getElementById(currentStep.targetId!);
-      if (el) {
-        const rect = el.getBoundingClientRect();
-        setSpotlightRect(rect);
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } else {
-        setSpotlightRect(null);
-      }
-    };
-
-    const timer = setTimeout(updateRect, 180);
-    window.addEventListener('resize', updateRect);
-    window.addEventListener('scroll', updateRect, true);
-
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('resize', updateRect);
-      window.removeEventListener('scroll', updateRect, true);
-    };
-  }, [isTourActive, tourStepIndex, currentTab]);
-
-  // Keyboard navigation for tour
-  useEffect(() => {
-    if (!isTourActive) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleSkipTour();
-      } else if (e.key === 'ArrowRight') {
-        handleNextTourStep();
-      } else if (e.key === 'ArrowLeft') {
-        handlePrevTourStep();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isTourActive, tourStepIndex]);
-
-  const getTooltipStyle = (rect: DOMRect | null, placement?: 'bottom' | 'top' | 'center'): React.CSSProperties => {
-    if (!rect || placement === 'center' || typeof window === 'undefined' || window.innerWidth < 768) {
-      return {
-        top: '50%',
-        left: '50%',
-        transform: 'translate(-50%, -50%)',
-      };
-    }
-
-    const tooltipWidth = 420;
-    const padding = 16;
-    let left = Math.max(padding, rect.left + rect.width / 2 - tooltipWidth / 2);
-    if (left + tooltipWidth > window.innerWidth - padding) {
-      left = window.innerWidth - tooltipWidth - padding;
-    }
-
-    if (placement === 'top') {
-      const top = Math.max(padding, rect.top - 360);
-      return { top: `${top}px`, left: `${left}px` };
-    }
-
-    // Default 'bottom'
-    let top = rect.bottom + 16;
-    if (top + 340 > window.innerHeight) {
-      top = Math.max(padding, rect.top - 350);
-    }
-    return { top: `${top}px`, left: `${left}px` };
-  };
+  }, [authChecking, adminUser?.id, isTourActive]);
 
   // Auth Handler: Send Password Recovery Email
   const handleSendForgotPassword = async (e: React.FormEvent) => {
@@ -634,6 +424,52 @@ export default function AdminGallery() {
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState<AllowedCategory>('Roof Restoration');
   const [newDisplayType, setNewDisplayType] = useState<'single' | 'sequence'>('sequence');
+
+  const applyStepContext = useCallback(
+    (stepIdx: number) => {
+      const step = TOUR_STEPS[stepIdx];
+      if (!step) return;
+      setMobileMenuOpen(false);
+      if (step.requiredDisplayType === 'sequence' && newDisplayType !== 'sequence') {
+        setNewDisplayType('sequence');
+      }
+      if (currentTab !== step.requiredTab) {
+        setCurrentTab(step.requiredTab, { replace: true });
+      }
+    },
+    [currentTab, newDisplayType, setCurrentTab]
+  );
+
+  const handleStartTour = (fromSettings = false) => {
+    setShowTourWelcomeModal(false);
+    setTourStepIndex(0);
+    setMobileMenuOpen(false);
+    setCurrentTab(TOUR_STEPS[0].requiredTab, { replace: true });
+    setIsTourActive(true);
+    if (fromSettings) {
+      showToast('Interactive 10-step guide started.', 'info');
+    }
+  };
+
+  const handleCompleteTour = () => {
+    const storageKey = getTourStorageKey(adminUser?.id);
+    localStorage.setItem(storageKey, 'true');
+    setIsTourActive(false);
+    showToast('Tutorial completed! Replay it anytime from Settings & Status.', 'success');
+  };
+
+  const handleSkipTour = () => {
+    const storageKey = getTourStorageKey(adminUser?.id);
+    localStorage.setItem(storageKey, 'true');
+    setIsTourActive(false);
+    setShowTourWelcomeModal(false);
+  };
+
+  const handleTourStepChange = (nextIdx: number) => {
+    if (nextIdx < 0 || nextIdx >= TOUR_STEPS.length) return;
+    setTourStepIndex(nextIdx);
+    applyStepContext(nextIdx);
+  };
 
   // Form Image Files & Previews
   const [singleFile, setSingleFile] = useState<File | null>(null);
@@ -1293,19 +1129,20 @@ export default function AdminGallery() {
       {/* ==============================================================
           TOP ADMIN APPLICATION HEADER
           ============================================================== */}
-      <header className="h-16 bg-[#0e0e0e] border-b border-white/10 sticky top-0 z-40 px-4 sm:px-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <header className="h-16 bg-[#0e0e0e] border-b border-white/10 sticky top-0 z-40 px-3 sm:px-6 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           {/* Mobile Menu Button */}
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden p-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5"
+            className="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-gray-400 hover:text-white hover:bg-white/5 shrink-0"
             aria-label="Toggle sidebar menu"
           >
             <Menu className="w-5 h-5" />
           </button>
 
           {/* Liquid Rubber Tech Brand */}
-          <Link to="/" className="flex items-center gap-2.5">
+          <Link to="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <img 
               src="https://i.imgur.com/96Q9RnA.jpeg" 
               alt="Liquid Rubber Tech Logo" 
@@ -1321,8 +1158,8 @@ export default function AdminGallery() {
             </div>
           </Link>
 
-          <span className="hidden md:inline-block text-gray-600">/</span>
-          <span className="hidden md:inline-block text-xs font-semibold text-gray-400 uppercase tracking-wider">
+          <span className="hidden xl:inline-block text-gray-600 shrink-0">/</span>
+          <span className="hidden xl:inline-block text-xs font-semibold text-gray-400 uppercase tracking-wider truncate">
             {currentTab === 'overview' && 'Dashboard Overview'}
             {currentTab === 'projects' && `Gallery Projects (${projects.length})`}
             {currentTab === 'add' && 'Add New Project'}
@@ -1332,53 +1169,58 @@ export default function AdminGallery() {
         </div>
 
         {/* Top Header Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Quick Action: New Project */}
           <button
             id="tour-new-project-btn"
+            type="button"
             onClick={() => setCurrentTab('add')}
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-brand-green text-black font-bold text-xs hover:bg-brand-blue transition-all duration-200 shadow-sm"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg bg-brand-green text-black font-bold text-xs hover:bg-brand-blue transition-all duration-200 shadow-sm whitespace-nowrap"
+            aria-label="Create New Project"
           >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>New Project</span>
+            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">New Project</span>
           </button>
 
           {/* Quick Tour Launcher */}
           <button
+            type="button"
             onClick={() => handleStartTour(true)}
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium border border-white/10 transition-colors"
-            title="Launch interactive guided tour"
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium border border-white/10 transition-colors whitespace-nowrap"
+            title="Launch interactive tutorial"
           >
-            <Sparkles className="w-3.5 h-3.5 text-brand-green" />
-            <span className="hidden xl:inline">Guided Tour</span>
+            <Sparkles className="w-3.5 h-3.5 text-brand-green shrink-0" />
+            <span className="hidden xl:inline">Tutorial</span>
           </button>
 
           {/* View Live Public Gallery Link */}
           <Link
+            id="tour-public-gallery-link"
             to="/gallery"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium border border-white/10 transition-colors"
-            title="Open public gallery in new tab"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium border border-white/10 transition-colors whitespace-nowrap"
+            title="Open public Featured Work gallery in new tab"
+            aria-label="View Public Gallery"
           >
-            <Globe className="w-3.5 h-3.5 text-brand-green" />
-            <span className="hidden md:inline">Public Gallery</span>
-            <ExternalLink className="w-3 h-3 text-gray-500" />
+            <Globe className="w-3.5 h-3.5 text-brand-green shrink-0" />
+            <span className="hidden sm:inline">Public Gallery</span>
+            <ExternalLink className="w-3 h-3 text-gray-500 hidden lg:inline shrink-0" />
           </Link>
 
-          {/* Dynamic Administrator Profile Badge (Liquid Rubber Tech vs Technical Maintainer) */}
+          {/* Dynamic Administrator Profile Badge */}
           {(() => {
             const roleInfo = getAdminRoleInfo(adminUser?.id);
             return (
-              <div className="flex items-center gap-2 pl-2 border-l border-white/10">
-                <div className={`w-8 h-8 rounded-full border flex items-center justify-center font-bold text-xs ${
+              <div className="hidden md:flex items-center gap-2 pl-2 border-l border-white/10">
+                <div className={`w-8 h-8 rounded-full border flex items-center justify-center font-bold text-xs shrink-0 ${
                   roleInfo.isClient 
                     ? 'bg-brand-green/20 border-brand-green/40 text-brand-green' 
                     : 'bg-brand-blue/20 border-brand-blue/40 text-brand-blue'
                 }`}>
                   {roleInfo.initials}
                 </div>
-                <div className="hidden lg:block text-left leading-tight">
+                <div className="hidden xl:block text-left leading-tight">
                   <span className="text-xs font-bold text-white block">{roleInfo.name}</span>
                   <span className={`text-[10px] ${roleInfo.isClient ? 'text-brand-green' : 'text-brand-blue'}`}>
                     {roleInfo.role}
@@ -1389,10 +1231,10 @@ export default function AdminGallery() {
           })()}
 
           {/* Supabase Authentication Status / Button */}
-          <div className="flex items-center gap-2 pl-2 border-l border-white/10">
+          <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 border-l border-white/10">
             {adminUser ? (
-              <div className="flex items-center gap-2">
-                <span className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className={`hidden xl:inline-block px-2 py-0.5 rounded text-[10px] font-bold font-mono whitespace-nowrap ${
                   isAuthorizedAdmin(adminUser.id) 
                     ? 'bg-brand-green/10 text-brand-green border border-brand-green/30' 
                     : 'bg-yellow-400/10 text-yellow-400 border border-yellow-400/30'
@@ -1400,8 +1242,9 @@ export default function AdminGallery() {
                   {isAuthorizedAdmin(adminUser.id) ? 'Admin Verified' : 'Logged In'}
                 </span>
                 <button
+                  type="button"
                   onClick={handleAdminLogout}
-                  className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium border border-white/10 transition-colors"
+                  className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium border border-white/10 transition-colors"
                   title="Sign out of Supabase"
                 >
                   Log Out
@@ -1409,12 +1252,13 @@ export default function AdminGallery() {
               </div>
             ) : (
               <button
+                type="button"
                 onClick={() => setShowLoginModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-yellow-400/10 hover:bg-yellow-400/20 text-yellow-400 text-xs font-bold border border-yellow-400/30 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-yellow-400/10 hover:bg-yellow-400/20 text-yellow-400 text-xs font-bold border border-yellow-400/30 transition-colors"
                 title="Authenticate with Supabase for RLS database writes"
               >
                 <Lock className="w-3 h-3" />
-                <span>Sign In (Admin)</span>
+                <span>Sign In</span>
               </button>
             )}
           </div>
@@ -1424,11 +1268,11 @@ export default function AdminGallery() {
       {/* ==============================================================
           MAIN APPLICATION SHELL: SIDEBAR + CONTENT
           ============================================================== */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-x-clip">
         
         {/* SIDEBAR NAVIGATION (Desktop & Mobile Slide-over) */}
         <aside className={`
-          fixed inset-y-16 left-0 z-30 w-64 bg-[#0d0d0d] border-r border-white/10 flex flex-col justify-between transition-transform duration-300 lg:static lg:translate-x-0
+          fixed top-16 bottom-0 left-0 z-30 w-64 bg-[#0d0d0d] border-r border-white/10 flex flex-col justify-between transition-transform duration-300 lg:static lg:translate-x-0
           ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
         `}>
           <div className="p-4 space-y-6 overflow-y-auto">
@@ -1609,73 +1453,73 @@ export default function AdminGallery() {
               </div>
 
               {/* 4 STATISTIC CARDS */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
                 {/* Total Projects */}
-                <div className="p-5 rounded-2xl bg-[#121212] border border-white/10 relative overflow-hidden group hover:border-brand-green/40 transition-all duration-300">
+                <div className="p-3.5 sm:p-5 rounded-2xl bg-[#121212] border border-white/10 relative overflow-hidden group hover:border-brand-green/40 transition-all duration-300">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-brand-green/5 rounded-full blur-xl group-hover:bg-brand-green/10 transition-all"></div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Total Projects</span>
-                    <div className="w-9 h-9 rounded-xl bg-brand-green/10 text-brand-green flex items-center justify-center">
+                  <div className="flex items-center justify-between gap-2 mb-2.5 sm:mb-3">
+                    <span className="text-[10px] sm:text-xs font-bold text-gray-400 uppercase tracking-wider leading-tight">Total Projects</span>
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
                       <FolderKanban className="w-4 h-4" />
                     </div>
                   </div>
-                  <div className="text-3xl sm:text-4xl font-display font-bold text-white tracking-tight">
+                  <div className="text-2xl sm:text-3xl lg:text-4xl font-display font-bold text-white tracking-tight">
                     {stats.total}
                   </div>
-                  <div className="mt-2 flex items-center gap-1.5 text-xs text-brand-green font-semibold">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  <div className="mt-2 flex items-center gap-1.5 text-[11px] sm:text-xs text-brand-green font-semibold">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                     <span>In portfolio database</span>
                   </div>
                 </div>
 
                 {/* Published Projects */}
-                <div className="p-5 rounded-2xl bg-[#121212] border border-white/10 relative overflow-hidden group hover:border-brand-green/40 transition-all duration-300">
+                <div className="p-3.5 sm:p-5 rounded-2xl bg-[#121212] border border-white/10 relative overflow-hidden group hover:border-brand-green/40 transition-all duration-300">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-brand-green/5 rounded-full blur-xl group-hover:bg-brand-green/10 transition-all"></div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Published</span>
-                    <div className="w-9 h-9 rounded-xl bg-brand-green/10 text-brand-green flex items-center justify-center">
+                  <div className="flex items-center justify-between gap-2 mb-2.5 sm:mb-3">
+                    <span className="text-[10px] sm:text-xs font-bold text-gray-400 uppercase tracking-wider leading-tight">Published</span>
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
                       <Eye className="w-4 h-4" />
                     </div>
                   </div>
-                  <div className="text-3xl sm:text-4xl font-display font-bold text-brand-green tracking-tight">
+                  <div className="text-2xl sm:text-3xl lg:text-4xl font-display font-bold text-brand-green tracking-tight">
                     {stats.published}
                   </div>
-                  <div className="mt-2 flex items-center gap-1.5 text-xs text-gray-400">
-                    <span>Live on liquidrubbertech.co.za</span>
+                  <div className="mt-2 flex items-center gap-1.5 text-[11px] sm:text-xs text-gray-400">
+                    <span>Live on website</span>
                   </div>
                 </div>
 
                 {/* Draft Projects */}
-                <div className="p-5 rounded-2xl bg-[#121212] border border-white/10 relative overflow-hidden group hover:border-yellow-400/40 transition-all duration-300">
+                <div className="p-3.5 sm:p-5 rounded-2xl bg-[#121212] border border-white/10 relative overflow-hidden group hover:border-yellow-400/40 transition-all duration-300">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-yellow-400/5 rounded-full blur-xl group-hover:bg-yellow-400/10 transition-all"></div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Drafts</span>
-                    <div className="w-9 h-9 rounded-xl bg-yellow-400/10 text-yellow-400 flex items-center justify-center">
+                  <div className="flex items-center justify-between gap-2 mb-2.5 sm:mb-3">
+                    <span className="text-[10px] sm:text-xs font-bold text-gray-400 uppercase tracking-wider leading-tight">Drafts</span>
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-yellow-400/10 text-yellow-400 flex items-center justify-center shrink-0">
                       <Clock className="w-4 h-4" />
                     </div>
                   </div>
-                  <div className="text-3xl sm:text-4xl font-display font-bold text-yellow-400 tracking-tight">
+                  <div className="text-2xl sm:text-3xl lg:text-4xl font-display font-bold text-yellow-400 tracking-tight">
                     {stats.drafts}
                   </div>
-                  <div className="mt-2 flex items-center gap-1.5 text-xs text-gray-400">
-                    <span>Private &bull; Not visible to public</span>
+                  <div className="mt-2 flex items-center gap-1.5 text-[11px] sm:text-xs text-gray-400">
+                    <span>Private &bull; Hidden</span>
                   </div>
                 </div>
 
                 {/* Total Gallery Images */}
-                <div className="p-5 rounded-2xl bg-[#121212] border border-white/10 relative overflow-hidden group hover:border-brand-blue/40 transition-all duration-300">
+                <div className="p-3.5 sm:p-5 rounded-2xl bg-[#121212] border border-white/10 relative overflow-hidden group hover:border-brand-blue/40 transition-all duration-300">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-brand-blue/5 rounded-full blur-xl group-hover:bg-brand-blue/10 transition-all"></div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Total Images</span>
-                    <div className="w-9 h-9 rounded-xl bg-brand-blue/10 text-brand-blue flex items-center justify-center">
+                  <div className="flex items-center justify-between gap-2 mb-2.5 sm:mb-3">
+                    <span className="text-[10px] sm:text-xs font-bold text-gray-400 uppercase tracking-wider leading-tight">Total Images</span>
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-brand-blue/10 text-brand-blue flex items-center justify-center shrink-0">
                       <ImageIcon className="w-4 h-4" />
                     </div>
                   </div>
-                  <div className="text-3xl sm:text-4xl font-display font-bold text-brand-blue tracking-tight">
+                  <div className="text-2xl sm:text-3xl lg:text-4xl font-display font-bold text-brand-blue tracking-tight">
                     {stats.totalImages}
                   </div>
-                  <div className="mt-2 flex items-center gap-1.5 text-xs text-gray-400">
-                    <span>Stored in gallery-images</span>
+                  <div className="mt-2 flex items-center gap-1.5 text-[11px] sm:text-xs text-gray-400">
+                    <span>In gallery-images</span>
                   </div>
                 </div>
               </div>
@@ -1834,7 +1678,7 @@ export default function AdminGallery() {
                 </div>
 
                 <div className="overflow-x-auto -mx-6 px-6">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[680px] text-left text-xs">
                     <thead>
                       <tr className="border-b border-white/10 text-gray-400 uppercase tracking-wider text-[10px]">
                         <th className="py-3 font-bold">Project Title</th>
@@ -2154,12 +1998,14 @@ export default function AdminGallery() {
                               {project.is_published ? '● Live' : '○ Draft'}
                             </button>
 
-                            {/* Quick Zoom Preview Icon */}
+                            {/* Quick Zoom Preview Icon (always accessible on touch screens) */}
                             {coverImg && (
                               <button
+                                type="button"
                                 onClick={() => setZoomedImage({ url: coverImg.url, title: displayTitle, stage: coverImg.stage })}
-                                className="absolute bottom-3 right-3 p-1.5 rounded-lg bg-black/70 text-white hover:text-brand-green backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity"
+                                className="absolute bottom-3 right-3 p-2 rounded-lg bg-black/75 text-white hover:text-brand-green backdrop-blur-md opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
                                 title="Expand photo preview"
+                                aria-label="Expand photo preview"
                               >
                                 <Eye className="w-4 h-4" />
                               </button>
@@ -2167,7 +2013,7 @@ export default function AdminGallery() {
                           </div>
 
                           {/* Content Details */}
-                          <div className="p-5 flex-1 flex flex-col justify-between">
+                          <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
                             <div>
                               <h3 className="font-bold text-base text-white mb-1.5 line-clamp-1 group-hover:text-brand-green transition-colors">
                                 {displayTitle}
@@ -2196,6 +2042,7 @@ export default function AdminGallery() {
                                     >
                                       <img src={img.url} alt={img.stage} className="w-full h-full object-cover" />
                                       <button
+                                        type="button"
                                         onClick={() => {
                                           setReplacingImageInfo({
                                             project,
@@ -2207,12 +2054,13 @@ export default function AdminGallery() {
                                           setReplacementPreview('');
                                           setReplacementFile(null);
                                         }}
-                                        className="absolute inset-0 bg-black/80 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-[9px] font-bold text-brand-green"
+                                        aria-label={`Replace ${img.stage} image`}
+                                        className="absolute inset-0 bg-black/55 sm:bg-black/80 opacity-100 sm:opacity-0 sm:group-hover/thumb:opacity-100 transition-opacity flex flex-col items-center justify-center gap-0.5 text-[9px] font-bold text-brand-green"
                                       >
                                         <Edit3 className="w-3 h-3" />
                                         <span>Replace</span>
                                       </button>
-                                      <span className="absolute bottom-0 inset-x-0 bg-black/80 text-[8px] font-mono text-center text-gray-300 py-0.5">
+                                      <span className="absolute bottom-0 inset-x-0 bg-black/85 text-[8px] font-mono text-center text-gray-300 py-0.5 pointer-events-none">
                                         {img.stage}
                                       </span>
                                     </div>
@@ -2222,7 +2070,7 @@ export default function AdminGallery() {
                             </div>
 
                             {/* Card Footer Actions: Explicit Publish / Unpublish + Edit + Delete */}
-                            <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+                            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2">
                                 <button
                                   onClick={() => handleTogglePublish(project.id, project.is_published)}
@@ -2275,8 +2123,8 @@ export default function AdminGallery() {
                 )
               ) : (
                 /* TABLE VIEW */
-                <div className="p-6 rounded-2xl bg-[#121212] border border-white/10 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                <div className="p-4 sm:p-6 rounded-2xl bg-[#121212] border border-white/10 overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-left text-xs">
                     <thead>
                       <tr className="border-b border-white/10 text-gray-400 uppercase tracking-wider text-[10px]">
                         <th className="py-3 font-bold">Project Title</th>
@@ -2389,7 +2237,7 @@ export default function AdminGallery() {
                     <span className="text-[11px] text-gray-400">
                       {!isSupabaseConfigured() && 'Please enter VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Settings & Status.'}
                       {isSupabaseConfigured() && !adminUser && `Database RLS policy requires UUID ${AUTHORIZED_ADMIN_UUID}. Please sign in before saving.`}
-                      {isSupabaseConfigured() && adminUser && `Signed in as ${adminUser.email} (${adminUser.id === AUTHORIZED_ADMIN_UUID ? 'RLS Policy Verified' : 'UUID: ' + adminUser.id})`}
+                      {isSupabaseConfigured() && adminUser && `Signed in as ${adminUser.email} (${isAuthorizedAdmin(adminUser.id) ? 'RLS Policy Verified' : 'UUID: ' + adminUser.id})`}
                     </span>
                   </div>
                 </div>
@@ -2412,7 +2260,7 @@ export default function AdminGallery() {
                   <div className="flex-1">
                     <h4 className="font-bold text-sm mb-1">Project Processed Successfully!</h4>
                     <p className="text-xs text-gray-300">{formSuccessMessage}</p>
-                    <div className="mt-3 flex gap-3">
+                    <div className="mt-3 flex flex-wrap gap-3">
                       <button
                         onClick={() => setCurrentTab('projects')}
                         className="px-3 py-1.5 rounded-lg bg-brand-green text-black font-bold text-xs hover:bg-brand-blue transition-colors"
@@ -2452,10 +2300,10 @@ export default function AdminGallery() {
               )}
 
               {/* Project Creation Form */}
-              <div className="p-6 sm:p-8 rounded-2xl bg-[#121212] border border-white/10 space-y-6">
+              <div className="p-4 sm:p-8 rounded-2xl bg-[#121212] border border-white/10 space-y-6">
                 
                 {/* 1. Title (EXPLICITLY OPTIONAL) */}
-                <div>
+                <div id="tour-title-input">
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-xs font-bold uppercase tracking-wider text-gray-300">
                       Project Title
@@ -2470,7 +2318,7 @@ export default function AdminGallery() {
                     className="w-full px-4 py-3 rounded-xl bg-black/60 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-brand-green text-sm"
                   />
                   <p className="text-[11px] text-gray-500 mt-1.5">
-                    💡 If left empty, the project will automatically display as <strong>"{newCategory}"</strong> on the public gallery.
+                    If left empty, the project will automatically display as <strong>"{newCategory}"</strong> on the public gallery.
                   </p>
                 </div>
 
@@ -2493,7 +2341,7 @@ export default function AdminGallery() {
                 </div>
 
                 {/* 3. Display Format Toggle */}
-                <div>
+                <div id="tour-display-format">
                   <label className="block text-xs font-bold uppercase tracking-wider text-gray-300 mb-2">
                     Display Format <span className="text-brand-green">* Required</span>
                   </label>
@@ -2512,7 +2360,7 @@ export default function AdminGallery() {
                         {newDisplayType === 'sequence' && <Check className="w-4 h-4 text-brand-green" />}
                       </div>
                       <p className="text-xs text-gray-400">
-                        Showcases Before, During (optional), and After stages. Recommended for restoration work.
+                        Showcases Before, During (optional), and After stages. The After photo serves as the cover thumbnail.
                       </p>
                     </button>
 
@@ -2530,7 +2378,7 @@ export default function AdminGallery() {
                         {newDisplayType === 'single' && <Check className="w-4 h-4 text-brand-green" />}
                       </div>
                       <p className="text-xs text-gray-400">
-                        One combined hero image showcasing the finished project.
+                        One combined hero image showcasing the finished project directly.
                       </p>
                     </button>
                   </div>
@@ -2556,13 +2404,13 @@ export default function AdminGallery() {
                         onChange={(e) => handleSelectImage(e, 'single')}
                       />
                       {singleImagePreview ? (
-                        <div className="relative rounded-2xl overflow-hidden border border-white/20 h-72 group">
+                        <div className="relative rounded-2xl overflow-hidden border border-white/20 h-64 sm:h-72 group">
                           <img src={singleImagePreview} alt="Showcase Preview" className="w-full h-full object-cover" />
-                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
+                          <div className="absolute inset-0 bg-black/50 sm:bg-black/60 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
                             <button
                               type="button"
                               onClick={() => singleInputRef.current?.click()}
-                              className="px-4 py-2 rounded-xl bg-brand-green text-black font-bold text-xs"
+                              className="px-4 py-2.5 rounded-xl bg-brand-green text-black font-bold text-xs"
                             >
                               Change Photo
                             </button>
@@ -2572,7 +2420,7 @@ export default function AdminGallery() {
                                 setSingleFile(null);
                                 setSingleImagePreview('');
                               }}
-                              className="px-4 py-2 rounded-xl bg-red-600 text-white font-bold text-xs"
+                              className="px-4 py-2.5 rounded-xl bg-red-600 text-white font-bold text-xs"
                             >
                               Remove
                             </button>
@@ -2585,7 +2433,7 @@ export default function AdminGallery() {
                         <button
                           type="button"
                           onClick={() => singleInputRef.current?.click()}
-                          className="w-full h-60 rounded-2xl border-2 border-dashed border-white/20 hover:border-brand-green/50 bg-black/40 hover:bg-black/60 transition-all flex flex-col items-center justify-center p-6 text-center group"
+                          className="w-full h-56 sm:h-60 rounded-2xl border-2 border-dashed border-white/20 hover:border-brand-green/50 bg-black/40 hover:bg-black/60 transition-all flex flex-col items-center justify-center p-6 text-center group"
                         >
                           <div className="w-14 h-14 rounded-full bg-white/5 group-hover:bg-brand-green/10 flex items-center justify-center text-gray-400 group-hover:text-brand-green mb-3 transition-colors">
                             <Upload className="w-7 h-7" />
@@ -2597,7 +2445,7 @@ export default function AdminGallery() {
                     </div>
                   ) : (
                     /* SEQUENCE UPLOADER (BEFORE / DURING / AFTER) */
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                    <div id="tour-image-stages" className="grid grid-cols-1 md:grid-cols-3 gap-5">
                       
                       {/* Before Photo */}
                       <div>
@@ -2614,7 +2462,7 @@ export default function AdminGallery() {
                         {beforeImagePreview ? (
                           <div className="relative rounded-xl overflow-hidden border border-white/20 h-52 group">
                             <img src={beforeImagePreview} alt="Before Preview" className="w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                            <div className="absolute inset-0 bg-black/50 sm:bg-black/60 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => beforeInputRef.current?.click()}
@@ -2668,7 +2516,7 @@ export default function AdminGallery() {
                         {duringImagePreview ? (
                           <div className="relative rounded-xl overflow-hidden border border-white/20 h-52 group">
                             <img src={duringImagePreview} alt="During Preview" className="w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                            <div className="absolute inset-0 bg-black/50 sm:bg-black/60 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => duringInputRef.current?.click()}
@@ -2719,7 +2567,7 @@ export default function AdminGallery() {
                         {afterImagePreview ? (
                           <div className="relative rounded-xl overflow-hidden border border-white/20 h-52 group">
                             <img src={afterImagePreview} alt="After Preview" className="w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                            <div className="absolute inset-0 bg-black/50 sm:bg-black/60 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => afterInputRef.current?.click()}
@@ -2939,30 +2787,30 @@ export default function AdminGallery() {
                     <span>Replay Guided Tour</span>
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 text-xs">
                   <div className="p-3 rounded-xl bg-black/40 border border-white/5">
-                    <span className="text-gray-400 font-bold block mb-0.5">8 Comprehensive Steps</span>
-                    <span className="text-[11px] text-gray-400">Covers categories, upload stages, draft storage, and live updates.</span>
+                    <span className="text-gray-300 font-bold block mb-0.5">10 Contextual Steps</span>
+                    <span className="text-[11px] text-gray-400">Walks through titles, categories, cover logic, stages, drafts, and publishing.</span>
                   </div>
                   <div className="p-3 rounded-xl bg-black/40 border border-white/5">
-                    <span className="text-gray-400 font-bold block mb-0.5">Spotlight Highlighting</span>
-                    <span className="text-[11px] text-gray-400">Visually highlights exact buttons and forms in real-time.</span>
+                    <span className="text-gray-300 font-bold block mb-0.5">In-Context Pointers</span>
+                    <span className="text-[11px] text-gray-400">Non-blocking cards point next to exact controls without locking the page.</span>
                   </div>
                   <div className="p-3 rounded-xl bg-black/40 border border-white/5">
-                    <span className="text-gray-400 font-bold block mb-0.5">Per-Administrator Tracking</span>
-                    <span className="text-[11px] text-gray-400">Remembers completion per user so it never intrudes on daily work.</span>
+                    <span className="text-gray-300 font-bold block mb-0.5">Per-Admin Tracking</span>
+                    <span className="text-[11px] text-gray-400">Remembers completion per administrator so daily workflow stays fast.</span>
                   </div>
                 </div>
               </div>
 
               {/* Authorized Administrator Accounts Card */}
               <div className="p-6 rounded-2xl bg-[#121212] border border-white/10 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="font-bold text-white text-base">Authorized Administrator Accounts</h3>
                     <p className="text-xs text-gray-400">Dual administrator accounts authorized under database Row-Level Security (RLS)</p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-brand-green/10 text-brand-green border border-brand-green/30 text-xs font-bold font-mono">
+                  <span className="px-2.5 py-1 rounded-full bg-brand-green/10 text-brand-green border border-brand-green/30 text-xs font-bold font-mono self-start sm:self-auto shrink-0">
                     2 Accounts Authorized
                   </span>
                 </div>
@@ -3012,12 +2860,12 @@ export default function AdminGallery() {
 
               {/* Supabase Connection Setup */}
               <div className="p-6 rounded-2xl bg-[#121212] border border-white/10 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="font-bold text-white text-base">Supabase Connection Parameters</h3>
                     <p className="text-xs text-gray-400">Credentials can be supplied via Netlify environment variables or browser storage</p>
                   </div>
-                  <span className={`px-2.5 py-1 rounded-full text-xs font-bold font-mono ${
+                  <span className={`px-2.5 py-1 rounded-full text-xs font-bold font-mono self-start sm:self-auto shrink-0 ${
                     isSupabaseConfigured() ? 'bg-brand-green/10 text-brand-green border border-brand-green/30' : 'bg-yellow-400/10 text-yellow-400 border border-yellow-400/30'
                   }`}>
                     {isSupabaseConfigured() ? 'Connected' : 'Credentials Needed'}
@@ -3058,7 +2906,7 @@ export default function AdminGallery() {
                     />
                   </div>
 
-                  <div className="flex justify-between items-center pt-2">
+                  <div className="flex flex-wrap justify-between items-center gap-3 pt-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -3091,12 +2939,12 @@ export default function AdminGallery() {
 
               {/* Administrator Authentication (Supabase Auth) Card */}
               <div className="p-6 rounded-2xl bg-[#121212] border border-white/10 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="font-bold text-white text-base">Administrator Authentication (Supabase Auth)</h3>
                     <p className="text-xs text-gray-400">Required by database Row-Level Security (RLS) to insert, update, or delete records</p>
                   </div>
-                  <span className={`px-2.5 py-1 rounded-full text-xs font-bold font-mono ${
+                  <span className={`px-2.5 py-1 rounded-full text-xs font-bold font-mono self-start sm:self-auto shrink-0 ${
                     adminUser 
                       ? isAuthorizedAdmin(adminUser.id)
                         ? 'bg-brand-green/10 text-brand-green border border-brand-green/30'
@@ -3109,17 +2957,17 @@ export default function AdminGallery() {
 
                 {adminUser ? (
                   <div className="space-y-3 text-xs bg-black/40 p-4 rounded-xl border border-white/5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                       <span className="text-gray-400">Active Admin:</span>
-                      <span className="text-white font-mono font-bold">
+                      <span className="text-white font-mono font-bold break-all">
                         {adminUser.email || getAdminRoleInfo(adminUser.id).name} ({getAdminRoleInfo(adminUser.id).role})
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                       <span className="text-gray-400">Session User UUID:</span>
-                      <span className="text-brand-green font-mono text-[11px]">{adminUser.id}</span>
+                      <span className="text-brand-green font-mono text-[11px] break-all">{adminUser.id}</span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                       <span className="text-gray-400">RLS Authorized Status:</span>
                       <span className="text-brand-blue font-semibold text-[11px]">
                         {isAuthorizedAdmin(adminUser.id) ? 'Verified Liquid Rubber Tech Admin' : 'Unrecognized Admin UUID'}
@@ -3186,14 +3034,14 @@ export default function AdminGallery() {
                         />
                       </div>
                     </div>
-                    <div className="flex items-center justify-between pt-1">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                       <span className="text-[11px] text-gray-500">
                         Public registration is disabled per security specifications.
                       </span>
                       <button
                         type="submit"
                         disabled={loginLoading}
-                        className="px-5 py-2.5 rounded-xl bg-brand-green text-black font-bold text-xs hover:bg-brand-blue transition-colors disabled:opacity-50 flex items-center gap-2"
+                        className="px-5 py-2.5 rounded-xl bg-brand-green text-black font-bold text-xs hover:bg-brand-blue transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                       >
                         {loginLoading ? (
                           <>
@@ -3210,8 +3058,8 @@ export default function AdminGallery() {
               </div>
 
               {/* Live Supabase & RLS Diagnostics Panel */}
-              <div className="p-6 rounded-2xl bg-[#121212] border border-white/10 space-y-4">
-                <div className="flex items-center justify-between">
+              <div className="p-5 sm:p-6 rounded-2xl bg-[#121212] border border-white/10 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h3 className="font-bold text-white text-base">Live Supabase & RLS Diagnostics</h3>
                     <p className="text-xs text-gray-400">Real-time health check across Database, Storage bucket, and RLS permissions</p>
@@ -3220,7 +3068,7 @@ export default function AdminGallery() {
                     type="button"
                     disabled={isRunningDiagnostics}
                     onClick={handleRunDiagnostics}
-                    className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-2 transition-colors disabled:opacity-50"
+                    className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-2 transition-colors disabled:opacity-50 self-start sm:self-auto shrink-0"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isRunningDiagnostics ? 'animate-spin text-brand-green' : ''}`} />
                     <span>Run Live Check</span>
@@ -3230,51 +3078,51 @@ export default function AdminGallery() {
                 {diagnostics && (
                   <div className="space-y-2.5 text-xs">
                     {/* Database Health */}
-                    <div className={`p-3 rounded-xl border flex items-center justify-between ${
+                    <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-1 ${
                       diagnostics.dbAccessible ? 'bg-brand-green/10 border-brand-green/30 text-brand-green' : 'bg-red-500/10 border-red-500/30 text-red-400'
                     }`}>
                       <span className="font-semibold">Postgres Table (gallery_projects):</span>
-                      <span className="font-mono text-[11px]">{diagnostics.dbMessage}</span>
+                      <span className="font-mono text-[11px] break-words">{diagnostics.dbMessage}</span>
                     </div>
 
                     {/* Storage Bucket Health */}
-                    <div className={`p-3 rounded-xl border flex items-center justify-between ${
+                    <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-1 ${
                       diagnostics.storageAccessible ? 'bg-brand-blue/10 border-brand-blue/30 text-brand-blue' : 'bg-red-500/10 border-red-500/30 text-red-400'
                     }`}>
                       <span className="font-semibold">Storage Bucket (gallery-images):</span>
-                      <span className="font-mono text-[11px]">{diagnostics.storageMessage}</span>
+                      <span className="font-mono text-[11px] break-words">{diagnostics.storageMessage}</span>
                     </div>
 
                     {/* Auth & RLS Policy Health */}
-                    <div className={`p-3 rounded-xl border flex items-center justify-between ${
+                    <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-1 ${
                       diagnostics.isAuthorizedAdmin ? 'bg-brand-green/10 border-brand-green/30 text-brand-green' : 'bg-yellow-400/10 border-yellow-400/30 text-yellow-400'
                     }`}>
                       <span className="font-semibold">RLS Admin Permission:</span>
-                      <span className="font-mono text-[11px]">{diagnostics.authMessage}</span>
+                      <span className="font-mono text-[11px] break-words">{diagnostics.authMessage}</span>
                     </div>
                   </div>
                 )}
               </div>
 
               {/* Database & Storage Architecture Status */}
-              <div className="p-6 rounded-2xl bg-[#121212] border border-white/10 space-y-4">
+              <div className="p-5 sm:p-6 rounded-2xl bg-[#121212] border border-white/10 space-y-4">
                 <h3 className="font-bold text-white text-base">Database & Storage Architecture Status</h3>
                 <div className="space-y-3 text-xs">
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-black/40 border border-white/5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-3 rounded-xl bg-black/40 border border-white/5">
                     <span className="text-gray-300">Table: <code className="text-brand-green font-mono">public.gallery_projects</code></span>
                     <span className="text-brand-green font-bold text-[10px] uppercase flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" /> Ready (Title optional)
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-black/40 border border-white/5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-3 rounded-xl bg-black/40 border border-white/5">
                     <span className="text-gray-300">Table: <code className="text-brand-green font-mono">public.gallery_images</code></span>
                     <span className="text-brand-green font-bold text-[10px] uppercase flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" /> Ready (Cascade Delete)
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-black/40 border border-white/5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-3 rounded-xl bg-black/40 border border-white/5">
                     <span className="text-gray-300">Storage Bucket: <code className="text-brand-blue font-mono">gallery-images</code></span>
                     <span className="text-brand-blue font-bold text-[10px] uppercase flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" /> 10MB Limit / Public Read
@@ -3650,7 +3498,7 @@ export default function AdminGallery() {
                     />
                   </div>
 
-                  <div className="pt-2 flex justify-between items-center">
+                  <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
                     <span className="text-[10px] text-gray-500">
                       Access: <code className="text-brand-green">Authorized Admins</code>
                     </span>
@@ -3734,7 +3582,7 @@ export default function AdminGallery() {
                     </p>
                   </div>
 
-                  <div className="pt-2 flex justify-between items-center">
+                  <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={() => {
@@ -3782,172 +3630,22 @@ export default function AdminGallery() {
       )}
 
       {/* ==============================================================
-          INTERACTIVE FIRST-TIME ONBOARDING TOUR SPOTLIGHT OVERLAY
+          INTERACTIVE CONTEXTUAL ONBOARDING TUTORIAL (10 STEPS)
           ============================================================== */}
-      {isTourActive && (
-        <div className="fixed inset-0 z-50 pointer-events-auto">
-          {/* Dark translucent backdrop */}
-          <div 
-            className="fixed inset-0 bg-black/75 backdrop-blur-[2px] transition-opacity duration-300"
-            onClick={handleSkipTour}
-          />
-
-          {/* Glowing spotlight highlight ring around active element */}
-          {spotlightRect && (
-            <div 
-              className="fixed transition-all duration-300 ease-out pointer-events-none rounded-2xl ring-4 ring-brand-green ring-offset-4 ring-offset-black z-50"
-              style={{
-                top: Math.max(10, spotlightRect.top - 8),
-                left: Math.max(10, spotlightRect.left - 8),
-                width: Math.min(window.innerWidth - 20, spotlightRect.width + 16),
-                height: spotlightRect.height + 16,
-                boxShadow: '0 0 35px rgba(57, 255, 20, 0.45), inset 0 0 15px rgba(57, 255, 20, 0.25)'
-              }}
-            />
-          )}
-
-          {/* Floating Tour Step Card */}
-          <div 
-            className="fixed z-50 w-full max-w-md px-4 pointer-events-auto transition-all duration-300 ease-out"
-            style={getTooltipStyle(spotlightRect, ONBOARDING_TOUR_STEPS[tourStepIndex]?.placement)}
-          >
-            <div className="p-6 rounded-2xl bg-[#141414] border-2 border-brand-green/60 shadow-2xl shadow-brand-green/20 space-y-4">
-              {/* Card Header */}
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-brand-green/20 text-brand-green border border-brand-green/40 flex items-center justify-center font-bold text-xs shrink-0">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-brand-green block">
-                      {ONBOARDING_TOUR_STEPS[tourStepIndex].badge}
-                    </span>
-                    <h3 className="font-display font-bold text-white text-base leading-tight">
-                      {ONBOARDING_TOUR_STEPS[tourStepIndex].title}
-                    </h3>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleSkipTour}
-                  className="p-1.5 text-gray-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors"
-                  title="Exit Tour"
-                  aria-label="Close tour"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* 8-segment Progress Bar */}
-              <div className="grid grid-cols-8 gap-1.5 py-1">
-                {ONBOARDING_TOUR_STEPS.map((s, idx) => (
-                  <div
-                    key={s.id}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      idx === tourStepIndex
-                        ? 'bg-brand-green shadow-sm shadow-brand-green'
-                        : idx < tourStepIndex
-                        ? 'bg-brand-green/60'
-                        : 'bg-white/15'
-                    }`}
-                  />
-                ))}
-              </div>
-
-              {/* Step Explanation */}
-              <p className="text-xs text-gray-300 leading-relaxed">
-                {ONBOARDING_TOUR_STEPS[tourStepIndex].description}
-              </p>
-
-              {/* Helpful Pro Tip */}
-              {ONBOARDING_TOUR_STEPS[tourStepIndex].tip && (
-                <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-gray-300 flex items-start gap-2">
-                  <Info className="w-3.5 h-3.5 text-brand-blue shrink-0 mt-0.5" />
-                  <span className="leading-snug">{ONBOARDING_TOUR_STEPS[tourStepIndex].tip}</span>
-                </div>
-              )}
-
-              {/* Step Action Buttons */}
-              <div className="pt-2 flex items-center justify-between border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={handleSkipTour}
-                  className="text-xs text-gray-400 hover:text-white font-medium hover:underline transition-colors"
-                >
-                  Skip Tour
-                </button>
-
-                <div className="flex items-center gap-2">
-                  {tourStepIndex > 0 && (
-                    <button
-                      type="button"
-                      onClick={handlePrevTourStep}
-                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-colors"
-                    >
-                      Back
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleNextTourStep}
-                    className="px-4 py-2 rounded-xl bg-brand-green text-black font-bold text-xs hover:bg-brand-blue transition-all shadow-md shadow-brand-green/20 flex items-center gap-1.5"
-                  >
-                    <span>{tourStepIndex === ONBOARDING_TOUR_STEPS.length - 1 ? 'Finish Tour' : 'Next Step'}</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ==============================================================
-          FIRST-TIME WELCOME TOUR PROMPT MODAL
-          ============================================================== */}
-      {showTourWelcomeModal && !isTourActive && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="p-6 sm:p-8 rounded-2xl bg-[#141414] border border-brand-green/40 max-w-md w-full relative shadow-2xl space-y-5">
-            <div className="w-12 h-12 rounded-2xl bg-brand-green/10 text-brand-green border border-brand-green/30 flex items-center justify-center">
-              <Sparkles className="w-6 h-6" />
-            </div>
-
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-brand-green">
-                Interactive Onboarding
-              </span>
-              <h3 className="text-xl font-display font-bold text-white mt-0.5">
-                Welcome to Your Gallery Dashboard
-              </h3>
-              <p className="text-xs text-gray-400 mt-2 leading-relaxed">
-                Take a fast 1-minute interactive tour showing you how to upload photographs, select official categories, save private drafts, and publish directly to liquidrubbertech.co.za.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-              <button
-                onClick={() => handleStartTour(false)}
-                className="flex-1 py-3 px-4 rounded-xl bg-brand-green text-black font-bold text-xs hover:bg-brand-blue transition-colors flex items-center justify-center gap-2 shadow-lg shadow-brand-green/20"
-              >
-                <PlayCircle className="w-4 h-4" />
-                <span>Start Guided Tour</span>
-              </button>
-              <button
-                onClick={handleSkipTour}
-                className="py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-bold text-xs border border-white/10 transition-colors"
-              >
-                Skip for Now
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <OnboardingTour
+        isTourActive={isTourActive}
+        showWelcomePrompt={showTourWelcomeModal}
+        stepIndex={tourStepIndex}
+        currentTab={currentTab}
+        onStartTour={() => handleStartTour(false)}
+        onSkipOrCloseTour={handleSkipTour}
+        onCompleteTour={handleCompleteTour}
+        onStepChange={handleTourStepChange}
+      />
 
       {/* Floating Toast Notification (replaces window.alert) */}
       {toast && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-sm animate-in fade-in slide-in-from-bottom-4 duration-300">
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 z-50 sm:max-w-sm animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className={`p-4 rounded-xl border shadow-2xl flex items-start gap-3 backdrop-blur-md ${
             toast.type === 'success' 
               ? 'bg-[#0f1f12]/95 border-brand-green/40 text-brand-green'
@@ -3969,6 +3667,7 @@ export default function AdminGallery() {
               <p className="leading-relaxed">{toast.message}</p>
             </div>
             <button
+              type="button"
               onClick={() => setToast(null)}
               className="text-gray-400 hover:text-white p-1 rounded"
               aria-label="Dismiss message"

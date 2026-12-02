@@ -11,8 +11,10 @@
 }
 
 @layer base {
-  html {
-    scroll-behavior: smooth;
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
   }
   body {
     @apply bg-brand-dark text-white font-sans antialiased selection:bg-brand-green selection:text-black;

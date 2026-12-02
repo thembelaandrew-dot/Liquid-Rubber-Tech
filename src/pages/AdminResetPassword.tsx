@@ -149,7 +149,7 @@ export default function AdminResetPassword() {
   const roleInfo = getAdminRoleInfo(recoveryUser?.id);
 
   return (
-    <div className="min-h-screen bg-[#080808] text-gray-100 flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden font-sans">
+    <div className="min-h-[100dvh] bg-[#080808] text-gray-100 flex flex-col justify-center items-center px-4 py-8 sm:py-12 relative overflow-x-clip font-sans">
       <SEO 
         title="Set New Administrator Password | Liquid Rubber Tech"
         description="Secure password recovery and update portal for Liquid Rubber Tech Gallery Administration."
@@ -157,7 +157,7 @@ export default function AdminResetPassword() {
       />
 
       {/* Background radial glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-brand-green/5 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] sm:w-[500px] h-[320px] sm:h-[500px] bg-brand-green/5 rounded-full blur-[120px] pointer-events-none" />
 
       <div className="max-w-md w-full relative z-10 space-y-6">
         
@@ -179,7 +179,7 @@ export default function AdminResetPassword() {
             </div>
           </Link>
 
-          <h1 className="text-2xl font-display font-bold text-white tracking-tight pt-2">
+          <h1 className="text-xl sm:text-2xl font-display font-bold text-white tracking-tight pt-2">
             Administrator Password Recovery
           </h1>
           <p className="text-xs text-gray-400 max-w-sm mx-auto">
@@ -188,7 +188,7 @@ export default function AdminResetPassword() {
         </div>
 
         {/* Main Card */}
-        <div className="p-6 sm:p-8 rounded-2xl bg-[#121212] border border-white/10 shadow-2xl space-y-5">
+        <div className="p-5 sm:p-8 rounded-2xl bg-[#121212] border border-white/10 shadow-2xl space-y-5">
           
           {/* Loading state */}
           {authChecking && (
@@ -219,13 +219,13 @@ export default function AdminResetPassword() {
                 <div className="pt-2 flex flex-col sm:flex-row gap-2">
                   <button
                     onClick={handleProceedToLogin}
-                    className="px-4 py-2 rounded-xl bg-brand-green text-black font-bold text-xs hover:bg-brand-blue transition-colors text-center shadow-md shadow-brand-green/20"
+                    className="px-4 py-2.5 rounded-xl bg-brand-green text-black font-bold text-xs hover:bg-brand-blue transition-colors text-center shadow-md shadow-brand-green/20"
                   >
                     Sign In with New Password
                   </button>
                   <button
                     onClick={() => navigate('/admin/gallery')}
-                    className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-gray-300 font-bold text-xs text-center"
+                    className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-gray-300 font-bold text-xs text-center"
                   >
                     Go to Dashboard
                   </button>
@@ -239,23 +239,23 @@ export default function AdminResetPassword() {
             <form onSubmit={handlePasswordUpdate} className="space-y-4 text-xs">
               
               {/* Account identity verification badge */}
-              <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
+              <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                   <span className="text-gray-400">Account:</span>
-                  <span className="text-white font-mono font-bold">{recoveryUser?.email || roleInfo.name}</span>
+                  <span className="text-white font-mono font-bold break-all">{recoveryUser?.email || roleInfo.name}</span>
                 </div>
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                   <span className="text-gray-400">Role:</span>
                   <span className="text-brand-green font-semibold">{roleInfo.role}</span>
                 </div>
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                   <span className="text-gray-400">Administrator UUID:</span>
                   <span className={`font-mono text-[10px] ${isAuthorized ? 'text-brand-green font-bold' : 'text-yellow-400'}`}>
                     {recoveryUser?.id ? `${recoveryUser.id.slice(0, 12)}...` : 'Verified Admin'}
                   </span>
                 </div>
                 <div className="pt-1 flex items-center gap-1.5 text-[10px] text-brand-green font-medium">
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>Authenticated for Password Update</span>
                 </div>
               </div>

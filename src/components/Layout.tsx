@@ -5,7 +5,7 @@ import WhatsAppButton from './WhatsAppButton';
 
 export default function Layout() {
   return (
-    <div className="min-h-screen flex flex-col bg-brand-dark overflow-hidden selection:bg-brand-green selection:text-brand-dark">
+    <div className="min-h-screen flex flex-col bg-brand-dark overflow-x-clip selection:bg-brand-green selection:text-brand-dark">
       <Navbar />
       <main className="flex-grow flex flex-col">
         <Outlet />

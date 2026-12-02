@@ -1,17 +1,20 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { galleryData, GalleryProject } from '../data';
 import { fetchPublishedProjects } from '../lib/supabase';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import SEO from '../components/SEO';
 import { X, ChevronLeft, ChevronRight, Lock } from 'lucide-react';
 
 export default function Gallery() {
   const [filter, setFilter] = useState('All');
-  const [selectedProject, setSelectedProject] = useState<GalleryProject | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [cloudProjects, setCloudProjects] = useState<GalleryProject[]>([]);
   const [isLoadingCloud, setIsLoadingCloud] = useState(false);
+  const sessionOpenedRef = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -81,16 +84,65 @@ export default function Gallery() {
       });
   }, [combinedData, filter]);
 
-  const openModal = (project: GalleryProject) => {
-    setSelectedProject(project);
+  // Derive active modal project from URL search param (?project=<id>) so browser/Android Back closes it
+  const selectedProjectId = searchParams.get('project');
+  const selectedProject = useMemo(() => {
+    if (!selectedProjectId) return null;
+    return combinedData.find(item => String(item.id) === selectedProjectId) || null;
+  }, [combinedData, selectedProjectId]);
+
+  useEffect(() => {
     setCurrentImageIndex(0);
-    document.body.style.overflow = 'hidden';
+  }, [selectedProjectId]);
+
+  // Lock body scroll only while modal is open and ALWAYS restore on unmount (e.g. Back navigation)
+  useEffect(() => {
+    if (selectedProject) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [selectedProject]);
+
+  const openModal = (project: GalleryProject) => {
+    sessionOpenedRef.current = true;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('project', String(project.id));
+    setSearchParams(nextParams, {
+      replace: false,
+      state: { modalOpenedFromGallery: true },
+    });
   };
 
-  const closeModal = () => {
-    setSelectedProject(null);
-    document.body.style.overflow = 'auto';
-  };
+  const closeModal = useCallback(() => {
+    const locState = location.state as { modalOpenedFromGallery?: boolean } | null;
+    if (sessionOpenedRef.current && locState?.modalOpenedFromGallery && window.history.length > 1) {
+      navigate(-1);
+    } else {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('project');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [location.state, navigate, searchParams, setSearchParams]);
+
+  // Keyboard navigation inside lightbox modal
+  useEffect(() => {
+    if (!selectedProject) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeModal();
+      } else if (e.key === 'ArrowRight') {
+        setCurrentImageIndex(prev => (prev < selectedProject.images.length - 1 ? prev + 1 : prev));
+      } else if (e.key === 'ArrowLeft') {
+        setCurrentImageIndex(prev => (prev > 0 ? prev - 1 : prev));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedProject, closeModal]);
 
   const nextImage = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -146,16 +198,16 @@ export default function Gallery() {
         ]}
       />
 
-      <section className="py-24 relative flex-grow overflow-hidden">
-        <div className="absolute top-1/4 left-1/4 w-[500px] h-[500px] bg-brand-green/5 rounded-full blur-[120px] pointer-events-none"></div>
-        <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-brand-blue/5 rounded-full blur-[120px] pointer-events-none"></div>
+      <section className="py-14 sm:py-20 md:py-24 relative flex-grow overflow-x-clip">
+        <div className="absolute top-1/4 left-1/4 w-[320px] sm:w-[500px] h-[320px] sm:h-[500px] bg-brand-green/5 rounded-full blur-[120px] pointer-events-none"></div>
+        <div className="absolute bottom-1/4 right-1/4 w-[320px] sm:w-[500px] h-[320px] sm:h-[500px] bg-brand-blue/5 rounded-full blur-[120px] pointer-events-none"></div>
         
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="text-center mb-16">
+          <div className="text-center mb-10 sm:mb-14 md:mb-16">
             <motion.h1 
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="text-4xl md:text-6xl font-display font-bold mb-6"
+              className="text-3xl sm:text-5xl md:text-6xl font-display font-bold mb-4 sm:mb-6"
             >
               Featured <span className="text-gradient">Work</span>
             </motion.h1>
@@ -163,7 +215,7 @@ export default function Gallery() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
-              className="text-gray-400 max-w-2xl mx-auto text-lg"
+              className="text-gray-400 max-w-2xl mx-auto text-base sm:text-lg"
             >
               Take a look at some of our recent projects. See our process from start to finish, showcasing our premium finishes and robust construction standards.
             </motion.p>
@@ -171,13 +223,13 @@ export default function Gallery() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.15 }}
-              className="mt-6 flex justify-center"
+              className="mt-5 sm:mt-6 flex justify-center"
             >
               <Link
                 to="/admin/gallery"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-brand-green/40 text-xs font-semibold text-gray-300 hover:text-white transition-all shadow-sm group"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-brand-green/40 text-xs font-semibold text-gray-300 hover:text-white transition-all shadow-sm group"
               >
-                <Lock className="w-3.5 h-3.5 text-brand-green group-hover:scale-110 transition-transform" />
+                <Lock className="w-3.5 h-3.5 text-brand-green group-hover:scale-110 transition-transform shrink-0" />
                 <span>Gallery Admin Portal &bull; Upload & Manage Projects &rarr;</span>
               </Link>
             </motion.div>
@@ -187,13 +239,14 @@ export default function Gallery() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="flex flex-wrap justify-center gap-4 mb-12"
+            className="flex flex-wrap justify-center gap-2.5 sm:gap-3.5 mb-8 sm:mb-12"
           >
             {categories.map((category) => (
               <button
                 key={category}
+                type="button"
                 onClick={() => setFilter(category)}
-                className={`px-6 py-2 rounded-full font-bold transition-all duration-300 ${
+                className={`px-4 sm:px-5 py-2 sm:py-2.5 min-h-[40px] rounded-full font-bold text-xs sm:text-sm transition-all duration-300 ${
                   filter === category
                     ? 'bg-brand-green text-black'
                     : 'glass-panel text-gray-300 hover:text-white hover:bg-white/10'
@@ -204,7 +257,7 @@ export default function Gallery() {
             ))}
           </motion.div>
 
-          <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
             <AnimatePresence mode="popLayout">
               {filteredData.map((item) => {
                 const coverImage = item.images.find(img => img.stage === 'After') 
@@ -216,13 +269,13 @@ export default function Gallery() {
                 return (
                   <motion.div
                     layout
-                    initial={{ opacity: 0, scale: 0.8 }}
+                    initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.8 }}
-                    transition={{ duration: 0.3 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    transition={{ duration: 0.25 }}
                     key={item.id}
                     onClick={() => openModal(item)}
-                    className="group relative h-80 rounded-2xl overflow-hidden glass-panel cursor-pointer"
+                    className="group relative h-64 sm:h-72 lg:h-80 rounded-2xl overflow-hidden glass-panel cursor-pointer"
                   >
                     {coverImage && (
                       <img 
@@ -232,11 +285,11 @@ export default function Gallery() {
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" 
                       />
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-brand-dark via-brand-dark/20 to-transparent opacity-60 group-hover:opacity-80 transition-opacity"></div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-brand-dark via-brand-dark/25 to-transparent opacity-70 group-hover:opacity-85 transition-opacity"></div>
                     
-                    <div className="absolute bottom-6 left-6 right-6">
-                      <p className="text-brand-green font-bold text-sm tracking-wider uppercase mb-1">{item.category}</p>
-                      <h3 className="text-xl font-bold text-white mb-2">{displayTitle}</h3>
+                    <div className="absolute bottom-5 left-5 right-5 sm:bottom-6 sm:left-6 sm:right-6">
+                      <p className="text-brand-green font-bold text-xs sm:text-sm tracking-wider uppercase mb-1">{item.category}</p>
+                      <h3 className="text-lg sm:text-xl font-bold text-white mb-2 line-clamp-2">{displayTitle}</h3>
                       {item.type === 'sequence' && (
                         <span className="inline-block px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-bold text-white">
                           View Progress ({item.images.length} Images)
@@ -258,67 +311,70 @@ export default function Gallery() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-md p-4 md:p-8"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-6 md:p-8"
             onClick={closeModal}
           >
             <button 
+              type="button"
               onClick={closeModal}
               aria-label="Close project preview"
-              className="absolute top-6 right-6 p-2 bg-white/10 hover:bg-brand-green rounded-full text-white hover:text-black transition-colors z-50"
+              className="absolute top-3 right-3 sm:top-5 sm:right-5 min-w-[44px] min-h-[44px] flex items-center justify-center bg-black/70 border border-white/20 hover:bg-brand-green rounded-full text-white hover:text-black transition-colors z-50"
             >
-              <X className="w-6 h-6" />
+              <X className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
 
             <div 
-              className="w-full max-w-5xl bg-brand-dark border border-white/10 rounded-2xl overflow-y-auto overflow-x-hidden max-h-[90vh] md:max-h-[80vh] flex flex-col md:flex-row shadow-2xl relative"
+              className="w-full max-w-5xl bg-brand-dark border border-white/10 rounded-2xl overflow-y-auto overflow-x-hidden max-h-[90dvh] md:max-h-[82dvh] flex flex-col md:flex-row shadow-2xl relative"
               onClick={e => e.stopPropagation()}
             >
               {/* Image Slider Area */}
-              <div className="relative w-full md:w-2/3 h-[50vh] md:h-[70vh] bg-black flex items-center justify-center group">
+              <div className="relative w-full md:w-2/3 h-[38vh] min-h-[240px] sm:h-[46vh] md:h-[70vh] bg-black flex items-center justify-center group shrink-0">
                 <AnimatePresence mode="wait">
                   <motion.img
                     key={currentImageIndex}
                     initial={{ opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -20 }}
-                    transition={{ duration: 0.3 }}
-                    src={selectedProject.images[currentImageIndex].url}
-                    alt={`${selectedProject.title} - ${selectedProject.images[currentImageIndex].stage}`}
+                    transition={{ duration: 0.25 }}
+                    src={selectedProject.images[currentImageIndex]?.url}
+                    alt={`${selectedProject.title || selectedProject.category} - ${selectedProject.images[currentImageIndex]?.stage}`}
                     className="max-w-full max-h-full object-contain"
                   />
                 </AnimatePresence>
 
                 {/* Stage Badge on Image */}
-                <div className="absolute top-4 left-4 px-4 py-2 bg-brand-green text-black font-bold tracking-widest uppercase rounded-full shadow-lg z-10">
-                  {selectedProject.images[currentImageIndex].stage}
+                <div className="absolute top-3 left-3 sm:top-4 sm:left-4 px-3 sm:px-4 py-1.5 sm:py-2 bg-brand-green text-black text-xs sm:text-sm font-bold tracking-widest uppercase rounded-full shadow-lg z-10">
+                  {selectedProject.images[currentImageIndex]?.stage}
                 </div>
 
                 {/* Slider Controls */}
                 {selectedProject.images.length > 1 && (
                   <>
                     <button 
+                      type="button"
                       onClick={prevImage}
                       disabled={currentImageIndex === 0}
                       aria-label="Previous image"
-                      className={`absolute left-4 p-3 rounded-full bg-black/50 text-white backdrop-blur-md transition-all ${currentImageIndex === 0 ? 'opacity-0' : 'opacity-100 hover:bg-brand-green hover:text-black'}`}
+                      className={`absolute left-2 sm:left-4 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md transition-all ${currentImageIndex === 0 ? 'opacity-0 pointer-events-none' : 'opacity-100 hover:bg-brand-green hover:text-black'}`}
                     >
-                      <ChevronLeft className="w-6 h-6" />
+                      <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
                     </button>
                     <button 
+                      type="button"
                       onClick={nextImage}
                       disabled={currentImageIndex === selectedProject.images.length - 1}
                       aria-label="Next image"
-                      className={`absolute right-4 p-3 rounded-full bg-black/50 text-white backdrop-blur-md transition-all ${currentImageIndex === selectedProject.images.length - 1 ? 'opacity-0' : 'opacity-100 hover:bg-brand-green hover:text-black'}`}
+                      className={`absolute right-2 sm:right-4 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md transition-all ${currentImageIndex === selectedProject.images.length - 1 ? 'opacity-0 pointer-events-none' : 'opacity-100 hover:bg-brand-green hover:text-black'}`}
                     >
-                      <ChevronRight className="w-6 h-6" />
+                      <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
                     </button>
                     
                     {/* Indicators */}
-                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
+                    <div className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
                       {selectedProject.images.map((_, idx) => (
                         <div 
                           key={idx} 
-                          className={`w-2 h-2 rounded-full transition-all duration-300 ${idx === currentImageIndex ? 'bg-brand-green w-6' : 'bg-white/50'}`}
+                          className={`h-2 rounded-full transition-all duration-300 ${idx === currentImageIndex ? 'bg-brand-green w-6' : 'bg-white/50 w-2'}`}
                         />
                       ))}
                     </div>
@@ -327,27 +383,28 @@ export default function Gallery() {
               </div>
 
               {/* Project Info Area */}
-              <div className="w-full md:w-1/3 p-8 flex flex-col">
-                <p className="text-brand-green font-bold tracking-wider uppercase mb-2">{selectedProject.category}</p>
-                <h2 className="text-3xl font-display font-bold text-white mb-6">
+              <div className="w-full md:w-1/3 p-5 sm:p-6 md:p-8 flex flex-col">
+                <p className="text-brand-green font-bold text-xs sm:text-sm tracking-wider uppercase mb-1.5 sm:mb-2">{selectedProject.category}</p>
+                <h2 className="text-xl sm:text-2xl md:text-3xl font-display font-bold text-white mb-4 sm:mb-6">
                   {selectedProject.title?.trim() || selectedProject.category}
                 </h2>
                 
                 {selectedProject.type === 'sequence' && (
                   <div className="flex-grow">
-                    <p className="text-gray-400 mb-4">Project Progression:</p>
-                    <div className="flex flex-col gap-3">
+                    <p className="text-gray-400 text-xs sm:text-sm mb-3">Project Progression:</p>
+                    <div className="flex flex-col gap-2.5 sm:gap-3">
                       {selectedProject.images.map((img, idx) => (
                         <button
                           key={idx}
+                          type="button"
                           onClick={() => setCurrentImageIndex(idx)}
-                          aria-label={`View ${img.stage} phase of ${selectedProject.title}`}
-                          className={`flex items-center gap-4 p-3 rounded-xl border text-left transition-all ${currentImageIndex === idx ? 'border-brand-green bg-brand-green/10' : 'border-white/10 hover:bg-white/5'}`}
+                          aria-label={`View ${img.stage} phase of ${selectedProject.title || selectedProject.category}`}
+                          className={`flex items-center gap-3 sm:gap-4 p-2.5 sm:p-3 rounded-xl border text-left transition-all ${currentImageIndex === idx ? 'border-brand-green bg-brand-green/10' : 'border-white/10 hover:bg-white/5'}`}
                         >
                           <div className={`w-10 h-10 rounded-lg overflow-hidden shrink-0 ${currentImageIndex === idx ? 'ring-2 ring-brand-green ring-offset-2 ring-offset-brand-dark' : ''}`}>
-                            <img src={img.url} className="w-full h-full object-cover" alt={`${selectedProject.title} - ${img.stage} phase thumbnail`} />
+                            <img src={img.url} className="w-full h-full object-cover" alt={`${selectedProject.title || selectedProject.category} - ${img.stage} phase thumbnail`} />
                           </div>
-                          <span className={`font-bold ${currentImageIndex === idx ? 'text-brand-green' : 'text-gray-300'}`}>
+                          <span className={`font-bold text-sm ${currentImageIndex === idx ? 'text-brand-green' : 'text-gray-300'}`}>
                             {img.stage} Phase
                           </span>
                         </button>
@@ -356,12 +413,12 @@ export default function Gallery() {
                   </div>
                 )}
                 
-                <div className="mt-8 pt-8 border-t border-white/10">
+                <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-white/10">
                   <a 
-                    href={`https://wa.me/26876610372?text=Hello%20Liquid%20Rubber%20Tech%20Investments%2C%20I%20am%20interested%20in%20a%20project%20similar%20to%20your%20${encodeURIComponent(selectedProject.title)}.`}
+                    href={`https://wa.me/26876610372?text=Hello%20Liquid%20Rubber%20Tech%20Investments%2C%20I%20am%20interested%20in%20a%20project%20similar%20to%20your%20${encodeURIComponent(selectedProject.title?.trim() || selectedProject.category)}.`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block w-full py-4 text-center rounded-xl bg-brand-blue text-black font-bold hover:bg-white transition-colors"
+                    className="block w-full py-3.5 sm:py-4 px-4 text-center rounded-xl bg-brand-blue text-black font-bold text-sm sm:text-base hover:bg-white transition-colors"
                   >
                     Enquire About Similar Project
                   </a>
